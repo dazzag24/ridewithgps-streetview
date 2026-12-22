@@ -1,0 +1,40 @@
+name: CI
+
+# Runs on every PR (including Renovate's) and on main: builds the store zip and
+# lints exactly what is in it with Mozilla's web-ext.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # renovate: datasource=npm depName=web-ext
+  WEB_EXT_VERSION: 10.10.0
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build zip
+        run: sh scripts/package.sh
+      - name: Unpack zip for linting
+        run: unzip -q dist/*.zip -d "$RUNNER_TEMP/extension"
+      - name: Lint
+        run: npx --yes "web-ext@$WEB_EXT_VERSION" lint --source-dir "$RUNNER_TEMP/extension"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extension
+          path: dist/*.zip
+          if-no-files-found: error
